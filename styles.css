@@ -79,25 +79,15 @@ kbd { font-family: inherit; font-size: 11px; background: rgba(255,255,255,.18); 
 .pool-head .icon-btn { margin-left: auto; }
 .pool-add { width: 100%; font: inherit; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; outline: none; }
 .pool-add:focus { border-color: var(--accent); }
-.pool-group { margin-top: 18px; }
-.pool-group > .path { margin: 0 0 5px 2px; }
-.pi { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.pi { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; margin-bottom: 6px; cursor: pointer; }
+.pool-tip { font-size: 12px; color: var(--muted); margin: 10px 2px; }
 .pi:hover { box-shadow: 0 2px 8px rgba(0,0,0,.06); }
-.pi-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.pi-title { font-weight: 600; }
-.pi-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
-.pi.sub { padding: 6px 10px; }
-.pi.sub .pi-title { font-weight: 400; }
-.pi.sub .check { width: 17px; height: 17px; }
+.pi-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
 .pi.done .pi-title { text-decoration: line-through; color: var(--faint); }
 .pi.done .check { background: var(--c); border-color: var(--c); }
-.pool-from { font-weight: 600; color: var(--muted); padding: 2px; }
 /* only for touch screens, where dragging does not work */
 .pi .to-today { flex: none; display: none; }
 @media (hover: none) { .pi .to-today { display: block; } }
-.pi-kids { display: flex; flex-direction: column; align-items: stretch; gap: 5px; margin: 5px 0 0 18px; }
-.pi-kids > .btn { align-self: flex-start; }
-.part-of { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .form-hint { font-size: 12px; color: var(--muted); margin: -4px 0 12px; }
 .btn.outline.on { background: #efefed; }
 
@@ -106,6 +96,8 @@ kbd { font-family: inherit; font-size: 11px; background: rgba(255,255,255,.18); 
 .dragging .ev, .dragging .pill { pointer-events: none; }
 .tl-day.drop::after { content: ''; position: absolute; inset: -8px; border: 2px dashed var(--accent); border-radius: 12px; background: rgba(47,111,235,.05); pointer-events: none; }
 .wk-ad.drop, .wk-col.drop, .pool-in.drop { background-color: #eaf1ff; }
+.tree-row.drop { background: #dbe7ff; box-shadow: inset 0 0 0 2px var(--accent); }
+.pj.drop > .pj-head { background: #dbe7ff; box-shadow: 0 0 0 2px var(--accent); border-radius: 6px; }
 .drop-line { position: absolute; left: 0; right: 0; border-top: 2px solid var(--accent); color: var(--accent); font-size: 11px; font-weight: 600; padding: 1px 5px; pointer-events: none; z-index: 5; }
 
 #view { flex: 1; min-width: 0; overflow: auto; padding: 26px 28px 90px; }

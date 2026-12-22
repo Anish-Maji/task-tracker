@@ -98,13 +98,9 @@ function seed() {
     T('LinkedIn carousel — product launch', li, 5, '11:30'),
     T('Update logo usage page', guide, null, null, { priority: 'low' }),
   ];
-  // majors live in the pool; their smaller tasks can be pulled out one by one
-  const major = (title, nodeId, subs) => {
-    const m = T(title, nodeId, null);
-    tasks.push(m, ...subs.map(s => T(s, nodeId, null, null, { parentId: m.id })));
-  };
-  major('Homepage redesign', home, ['Collect references', 'Wireframe the sections', 'Design desktop version', 'Design mobile version']);
-  major('New scooter decal system', scootDecals, ['Measure the panels', 'Explore 3 directions', 'Print test on vinyl']);
+  // loose ideas waiting in the pool, not in any folder yet
+  ['Collect references for the homepage', 'Ask ops for scooter panel sizes', 'Try a vinyl print test', 'Clean up old Figma files']
+    .forEach(title => tasks.push(T(title, null, null)));
   return { nodes, tasks, ui: {} };
 }
 
@@ -137,9 +133,9 @@ function subtree(id) {
   walk(id);
   return s;
 }
-const pathText = id => (id && nodeById(id)) ? pathOf(id).map(n => n.name).join(' › ') : 'Inbox';
+const pathText = id => (id && nodeById(id)) ? pathOf(id).map(n => n.name).join(' › ') : 'No folder';
 function pathHTML(id) {
-  if (!id || !nodeById(id)) return '<span class="path"><b>Inbox</b></span>';
+  if (!id || !nodeById(id)) return '<span class="path"><b>No folder</b></span>';
   const p = pathOf(id);
   return '<span class="path">' + p.map((n, i) => i === p.length - 1 ? `<b>${esc(n.name)}</b>` : esc(n.name)).join('<i>›</i>') + '</span>';
 }
@@ -151,14 +147,9 @@ const openCount = id => { const s = subtree(id); return state.tasks.filter(t => 
 
 /* ---------- task helpers ---------- */
 const taskById = id => state.tasks.find(t => t.id === id);
-const kidsOf = id => state.tasks.filter(t => t.parentId === id);   // smaller tasks of a major task
 const dayText = s => dayLabel(s) === DOW_LONG[parse(s).getDay()] ? dateSub(s) : dayLabel(s);
 const canDrag = t => !t.done && t.source !== 'gcal';               // Google owns meeting times
 const dragAttr = t => canDrag(t) ? `draggable="true" data-drag="${t.id}"` : '';
-function progress(id) {
-  const kids = kidsOf(id);
-  return kids.length ? `${kids.filter(k => k.done).length} of ${kids.length} done` : '';
-}
 function scopeTasks() {
   if (!ui.filter) return state.tasks;
   const s = subtree(ui.filter);
@@ -179,10 +170,8 @@ function card(t, { showDate = false } = {}) {
     <div class="card-main">
       <div class="card-title">${t.source === 'gcal' ? '<span class="meet-tag">Meeting</span>' : ''}${esc(t.title)}</div>
       ${pathHTML(t.nodeId)}
-      ${taskById(t.parentId) ? `<div class="part-of">Part of ${esc(taskById(t.parentId).title)}</div>` : ''}
     </div>
     <div class="card-meta">
-      ${progress(t.id) ? `<span class="chip">${progress(t.id)}</span>` : ''}
       ${t.meetLink && !t.done ? `<a class="chip join" href="${esc(t.meetLink)}" target="_blank" rel="noopener" data-action="link">Join ↗</a>` : ''}
       ${t.priority === 'high' ? '<span class="chip high">High</span>' : ''}
       ${showDate && t.date ? `<span class="chip ${late ? 'late' : ''}">${dayText(t.date)}</span>` : ''}
@@ -206,9 +195,8 @@ function render() {
   $('#foot').innerHTML = renderFoot();
   $('#topbar').innerHTML = renderTopbar();
   $('#view').innerHTML = ui.view === 'week' ? renderWeek() : ui.view === 'projects' ? renderProjects() : renderTimeline();
-  const showPool = ui.pool && ui.view !== 'projects';
-  $('#pool').hidden = !showPool;
-  $('#pool').innerHTML = showPool ? renderPool() : '';
+  $('#pool').hidden = !ui.pool;
+  $('#pool').innerHTML = ui.pool ? renderPool() : '';
   const focusKey = ui.poolFocus ?? typing;
   ui.poolFocus = null;
   if (focusKey !== undefined && focusKey !== null) $(`[data-pool-add="${focusKey}"]`)?.focus();
@@ -226,7 +214,7 @@ function renderTree(pid, depth) {
     const renaming = ui.editing?.mode === 'rename' && ui.editing.id === n.id;
     const adding = ui.editing?.mode === 'add' && ui.editing.parent === n.id;
     if (renaming) return editRow(depth, n.name) + (collapsed ? '' : renderTree(n.id, depth + 1));
-    return `<div class="tree-row ${ui.filter === n.id ? 'active' : ''}" style="--d:${depth}" data-action="filter" data-id="${n.id}">
+    return `<div class="tree-row ${ui.filter === n.id ? 'active' : ''}" style="--d:${depth}" data-action="filter" data-id="${n.id}" data-drop="node" data-node="${n.id}">
         <button class="caret ${kids.length || adding ? '' : 'hidden'} ${collapsed ? '' : 'open'}" data-action="collapse" data-id="${n.id}">▶</button>
         ${depth === 0 ? `<span class="dot" style="background:${n.color}"></span>` : ''}
         <span class="tree-name">${esc(n.name)}</span>
@@ -240,51 +228,22 @@ function renderTree(pid, depth) {
   }).join('');
 }
 
-/* ----- Pool: ONLY undated work. Once a task gets a date it leaves the pool for the timeline ----- */
-const unscheduled = () => scopeTasks().filter(t => !t.done && !t.date && t.source !== 'gcal').length;
-
-const inPool = t => !t.date && t.source !== 'gcal' && (ui.showDone || !t.done);
-const poolKids = id => kidsOf(id).filter(inPool);
-
-// Top-level pool entries. A major task that is already on the timeline is returned only
-// while smaller tasks are still waiting; it is then drawn as a plain heading above them.
-function poolItems() {
-  const scope = scopeTasks();
-  const ids = new Set(scope.map(t => t.id));
-  return scope.filter(t => {
-    if (t.parentId && ids.has(t.parentId)) return false;   // listed under its major task
-    return inPool(t) || poolKids(t.id).length > 0;
-  });
-}
-
-function poolRow(t, sub) {
-  const kids = sub ? [] : poolKids(t.id);
-  return `<div class="pi ${sub ? 'sub' : ''} ${t.done ? 'done' : ''}" data-action="open" data-id="${t.id}" ${dragAttr(t)}>
-    ${kids.length ? `<button class="caret ${ui.collapsed[t.id] ? '' : 'open'}" data-action="collapse" data-id="${t.id}" aria-label="Show or hide smaller tasks">▶</button>` : ''}
-    <button class="check" data-action="toggle" data-id="${t.id}" title="${t.done ? 'Mark not done' : 'Mark done'}">${t.done ? '✓' : ''}</button>
-    <div class="pi-main"><div class="pi-title">${esc(t.title)}</div>${progress(t.id) ? `<div class="pi-sub">${progress(t.id)}</div>` : ''}</div>
-    ${t.done ? '' : `<button class="btn outline sm to-today" data-action="today" data-id="${t.id}">+ Add to today</button>`}
-  </div>`;
-}
+/* ----- Pool: loose tasks with no day and no folder yet. Drag one onto a folder, a project
+   or a day and it leaves the pool. The pool is the same whichever folder is selected. ----- */
+const poolTasks = () => state.tasks.filter(t => !t.date && !nodeById(t.nodeId) && t.source !== 'gcal' && (ui.showDone || !t.done));
 
 function renderPool() {
-  const items = poolItems().reverse();   // newest first, right under the input
+  const items = poolTasks().reverse();   // newest first, right under the input
   return `<div class="pool-in" data-drop="pool">
-    <div class="pool-head"><h2>Pool</h2><span class="count">${unscheduled()} to schedule</span>
+    <div class="pool-head"><h2>Pool</h2><span class="count">${items.filter(t => !t.done).length}</span>
       <button class="icon-btn" data-action="pool" aria-label="Hide pool" title="Hide pool">×</button></div>
-    <input class="pool-add" data-pool-add="" value="${esc(poolDraft[''] || '')}" placeholder="Add a major task" aria-label="Add a major task">
-    ${items.length ? '' : '<div class="empty-day">No tasks waiting. Add one above, or drag a task here to remove its date.</div>'}
-    ${items.map(t => {
-      const canAdd = !t.done && !t.parentId;
-      return `<div class="pool-group" style="--c:${rootColor(t.nodeId)}">
-        ${pathHTML(t.nodeId)}
-        ${t.date ? `<div class="pool-from">${esc(t.title)}</div>` : poolRow(t)}
-        ${ui.collapsed[t.id] && !t.date ? '' : `<div class="pi-kids">${poolKids(t.id).map(k => poolRow(k, true)).join('')}
-          ${!canAdd ? '' : ui.poolAdd === t.id
-            ? `<input class="pool-add" data-pool-add="${t.id}" value="${esc(poolDraft[t.id] || '')}" placeholder="Smaller task, then Enter" aria-label="Add a smaller task">`
-            : `<button class="btn ghost sm" data-action="pool-sub" data-id="${t.id}">+ Smaller task</button>`}</div>`}
-      </div>`;
-    }).join('')}
+    <input class="pool-add" data-pool-add="" value="${esc(poolDraft[''] || '')}" placeholder="Add any task" aria-label="Add a task to the pool">
+    ${items.length ? '<p class="pool-tip">Drag onto a folder, a project or a day.</p>' : '<div class="empty-day">Nothing here. Add anything on your mind, and sort it later.</div>'}
+    ${items.map(t => `<div class="pi ${t.done ? 'done' : ''}" style="--c:#94a3b8" data-action="open" data-id="${t.id}" ${dragAttr(t)}>
+      <button class="check" data-action="toggle" data-id="${t.id}" title="${t.done ? 'Mark not done' : 'Mark done'}">${t.done ? '✓' : ''}</button>
+      <div class="pi-title">${esc(t.title)}</div>
+      ${t.done ? '' : `<button class="btn outline sm to-today" data-action="today" data-id="${t.id}">+ Add to today</button>`}
+    </div>`).join('')}
   </div>`;
 }
 
@@ -305,7 +264,7 @@ function renderTopbar() {
     <div class="seg">
       ${[['timeline', 'Timeline'], ['week', 'Week'], ['projects', 'Projects']].map(([v, l]) => `<button class="${ui.view === v ? 'on' : ''}" data-action="view" data-view="${v}">${l}</button>`).join('')}
     </div>
-    ${ui.view === 'projects' ? '' : `<button class="btn outline ${ui.pool ? 'on' : ''}" data-action="pool" aria-pressed="${!!ui.pool}">Pool <span class="count">${unscheduled()}</span></button>`}
+    <button class="btn outline ${ui.pool ? 'on' : ''}" data-action="pool" aria-pressed="${!!ui.pool}">Pool <span class="count">${poolTasks().filter(t => !t.done).length}</span></button>
     <button class="toggle ${ui.showDone ? 'on' : ''}" data-action="show-done"><span class="switch"></span>Show completed</button>
     <button class="btn primary" data-action="new">+ New task<kbd>N</kbd></button>`;
 }
@@ -319,6 +278,7 @@ function renderTimeline() {
   // today is always there; with the pool open, so is the week ahead, to drop tasks on
   for (let i = 0; i < (ui.pool ? 7 : 1); i++) if (!groups.has(addDays(t, i))) groups.set(addDays(t, i), []);
   const keys = [...groups.keys()].sort();
+  const undated = ts.filter(x => !x.date && nodeById(x.nodeId)).sort(cmp);   // unfiled ones are in the pool
 
   let html = '<div class="timeline">';
   for (const k of keys) {
@@ -346,6 +306,11 @@ function renderTimeline() {
       </div>
       <div class="tl-items">${list}</div>
     </div>`;
+  }
+  if (undated.length) {
+    html += `<div class="tl-day"><div class="tl-node"></div>
+      <div class="tl-head"><h3>No date</h3><span class="sub">In a folder, no day picked yet</span></div>
+      <div class="tl-items">${undated.map(x => card(x)).join('')}</div></div>`;
   }
   return html + '</div>';
 }
@@ -412,7 +377,7 @@ function renderProjects() {
     const own = (byNode[n.id] || []).sort(cmp);
     const kids = childrenOf(n.id);
     const cnt = openCount(n.id);
-    return `<div class="pj ${depth === 0 ? 'root' : ''}" style="--c:${rootColor(n.id)}">
+    return `<div class="pj ${depth === 0 ? 'root' : ''}" style="--c:${rootColor(n.id)}" data-drop="node" data-node="${n.id}">
       <div class="pj-head"><span class="pj-dot"></span><b>${esc(n.name)}</b>${cnt ? `<span class="count">${cnt} open</span>` : ''}
         <button class="btn ghost sm add" data-action="new" data-node="${n.id}">+ Task</button>
         <button class="btn ghost sm add" data-action="add-node" data-parent="${n.id}">+ Sub-folder</button></div>
@@ -422,9 +387,10 @@ function renderProjects() {
   };
   const roots = ui.filter ? [nodeById(ui.filter)] : childrenOf(null);
   let html = '<div class="pj-wrap">' + roots.map(n => block(n, 0)).join('');
-  if (!ui.filter && byNode['']?.length) {
-    html += `<div class="pj root" style="--c:#94a3b8"><div class="pj-head"><span class="pj-dot"></span><b>Inbox</b><span class="count">not filed yet</span></div>
-      <div class="pj-tasks">${byNode[''].sort(cmp).map(x => card(x, { showDate: true })).join('')}</div></div>`;
+  const loose = ts.filter(x => x.date && !nodeById(x.nodeId)).sort(cmp);   // undated ones are in the pool
+  if (!ui.filter && loose.length) {
+    html += `<div class="pj root" style="--c:#94a3b8"><div class="pj-head"><span class="pj-dot"></span><b>No folder</b></div>
+      <div class="pj-tasks">${loose.map(x => card(x, { showDate: true })).join('')}</div></div>`;
   }
   return html + '</div>';
 }
@@ -671,44 +637,44 @@ let completing = false;
 function toggleDone(id, btn) {
   const t = state.tasks.find(x => x.id === id);
   if (!t || completing) return;
-  // finishing a major task finishes what is left inside it; reopening a smaller one reopens its major
-  const parent = taskById(t.parentId);
-  const linked = !t.done ? kidsOf(id).filter(k => !k.done) : parent?.done ? [parent] : [];
-  const all = [t, ...linked];
-  const set = done => all.forEach(x => { x.done = done; x.doneAt = done ? Date.now() : null; });
-  set(!t.done);
+  t.done = !t.done;
+  t.doneAt = t.done ? Date.now() : null;
   save();
   if (t.done && !ui.showDone) {
     const c = btn.closest('.card');
     if (c) { completing = true; c.classList.add('completing'); }
     setTimeout(() => { completing = false; render(); }, c ? 320 : 0);
-    const extra = linked.length ? ` and ${linked.length} smaller task${linked.length > 1 ? 's' : ''}` : '';
-    toast(`Done: “${t.title}”${extra}. Hidden, not deleted`, () => { set(false); save(); render(); });
+    toast(`Done: “${t.title}”. Hidden, not deleted`, () => { t.done = false; t.doneAt = null; save(); render(); });
   } else render();
 }
 
-// Give a task a new day (and time), or date: null to send it back to the pool.
-// Leaving time undefined keeps the task's current time.
-function moveTask(id, date, time) {
+// Change where a task lives (folder and/or day), with an Undo.
+function moveTask(id, change, where) {
   const t = taskById(id);
-  if (!t) return render();
-  const before = { date: t.date, time: t.time };
-  const next = { date, time: date ? (time === undefined ? t.time : time) : null };
-  if (before.date === next.date && before.time === next.time) return render();
-  Object.assign(t, next);
+  const keys = Object.keys(change);
+  if (!t || keys.every(k => (t[k] || null) === change[k])) return render();
+  const before = Object.fromEntries(keys.map(k => [k, t[k] ?? null]));
+  Object.assign(t, change);
   save(); render();
-  toast(date ? `“${t.title}” moved to ${dayText(date)}${next.time ? ', ' + fmtTime(next.time) : ''}` : `“${t.title}” is back in the pool`,
-    () => { Object.assign(t, before); save(); render(); });
+  toast(`“${t.title}” moved to ${where}`, () => { Object.assign(t, before); save(); render(); });
 }
 
-function addToPool(parentId, title) {
-  const parent = taskById(parentId);
+function dropOn(id, zone, y) {
+  const { drop, date, node } = zone.dataset;
+  if (drop === 'pool') return moveTask(id, { date: null, time: null, nodeId: null }, 'the pool');
+  if (drop === 'node') return moveTask(id, { nodeId: node }, pathText(node));
+  if (drop === 'day') return moveTask(id, { date }, dayText(date));        // keeps its time, if it has one
+  const time = drop === 'slot' ? slotTime(zone, y) : null;
+  moveTask(id, { date, time }, dayText(date) + (time ? ', ' + fmtTime(time) : ''));
+}
+
+function addToPool(title) {
   state.tasks.push({
-    id: uid(), title, nodeId: parent ? parent.nodeId : ui.filter, parentId: parent ? parent.id : null,
-    date: null, time: null, duration: 60, priority: 'med', notes: '', done: false, doneAt: null, createdAt: Date.now(),
+    id: uid(), title, nodeId: null, date: null, time: null, duration: 60, priority: 'med',
+    notes: '', done: false, doneAt: null, createdAt: Date.now(),
   });
-  delete poolDraft[parentId];
-  ui.poolFocus = parentId;     // stay in the box so several can be typed in a row
+  delete poolDraft[''];
+  ui.poolFocus = '';           // stay in the box so several can be typed in a row
   save(); render();
 }
 
@@ -739,9 +705,9 @@ function deleteNode(id) {
   const n = nodeById(id);
   const ids = subtree(id);
   const moved = state.tasks.filter(t => ids.has(t.nodeId));
-  const dest = n.parentId ? pathText(n.parentId) : 'Inbox';
+  const dest = n.parentId ? `moved to <b>${esc(pathText(n.parentId))}</b>` : 'left without a folder; the ones with no date go to the pool';
   confirmBox(`Delete “${n.name}”?`,
-    `This removes the folder${ids.size > 1 ? ` and its ${ids.size - 1} sub-folder(s)` : ''}. ${moved.length ? `Its ${moved.length} task(s) are kept and moved to <b>${esc(dest)}</b>.` : 'It has no tasks.'}`,
+    `This removes the folder${ids.size > 1 ? ` and its ${ids.size - 1} sub-folder(s)` : ''}. ${moved.length ? `Its ${moved.length} task(s) are kept, ${dest}.` : 'It has no tasks.'}`,
     'Delete folder', () => {
       moved.forEach(t => { t.nodeId = n.parentId || null; });
       state.nodes = state.nodes.filter(x => !ids.has(x.id));
@@ -773,16 +739,13 @@ function openTask(id, preset = {}) {
     date: preset.date !== undefined ? preset.date : today(), time: preset.time || '',
     duration: 60, priority: 'med', notes: '',
   };
-  const opts = ['<option value="">Inbox (not filed)</option>']
+  const opts = ['<option value="">No folder</option>']
     .concat(flatNodes().map(n => `<option value="${n.id}" ${n.id === t.nodeId ? 'selected' : ''}>${esc(pathText(n.id))}</option>`)).join('');
   const durs = [15, 30, 45, 60, 90, 120, 180, 240, 480];
   const durLabel = m => m < 60 ? `${m} min` : `${m / 60} hr${m > 60 ? 's' : ''}`;
   const isG = existing?.source === 'gcal';
   const lock = isG ? 'disabled' : '';
   if (isG && !durs.includes(t.duration)) durs.push(t.duration);
-  // one level only: a task that has smaller tasks cannot go inside another
-  const canNest = !isG && !(existing && kidsOf(existing.id).length);
-  const majors = state.tasks.filter(x => x.id !== id && !x.parentId && x.source !== 'gcal' && (!x.done || x.id === t.parentId));
   const w = modal(`<form class="task-form">
     <input class="title-input" name="title" placeholder="What needs to be done?" value="${esc(t.title)}" required autocomplete="off" ${lock}>
     ${isG ? `<div class="gcal-note">Synced from Google Calendar. Change the title or time there and it updates here.
@@ -790,13 +753,12 @@ function openTask(id, preset = {}) {
       ${t.gcalLink ? `<a href="${esc(t.gcalLink)}" target="_blank" rel="noopener">Open in Calendar ↗</a>` : ''}</div>` : ''}
     <div class="field-grid">
       <label class="wide">Where it lives<select name="nodeId">${opts}</select></label>
-      ${canNest ? `<label class="wide">Part of a major task<select name="parentId"><option value="">No</option>${majors.map(m => `<option value="${m.id}" ${m.id === t.parentId ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select></label>` : ''}
       <label>Date<input type="date" name="date" value="${t.date || ''}" ${lock}></label>
       <label>Time<input type="time" name="time" value="${t.time || ''}" ${lock}></label>
       <label>Duration<select name="duration" ${lock}>${durs.map(d => `<option value="${d}" ${d === (t.duration || 60) ? 'selected' : ''}>${durLabel(d)}</option>`).join('')}</select></label>
       <label>Priority<select name="priority">${[['high', 'High'], ['med', 'Normal'], ['low', 'Low']].map(([v, l]) => `<option value="${v}" ${v === t.priority ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
-    ${isG ? '' : '<div class="form-hint">Leave the date empty to keep this in the pool.</div>'}
+    ${isG ? '' : '<div class="form-hint">With no folder and no date, a task sits in the pool.</div>'}
     <label>Notes / links<textarea name="notes" rows="3" placeholder="Brief, Figma link, meeting link…">${esc(t.notes)}</textarea></label>
     ${existing?.done ? `<div class="done-note">✓ Completed ${new Date(existing.doneAt).toLocaleString()} — hidden from views unless “Show completed” is on.</div>` : ''}
     <div class="modal-actions">
@@ -814,24 +776,22 @@ function openTask(id, preset = {}) {
   if (existing) {
     w.querySelector('[data-m=toggle]').onclick = () => { closeModal(); toggleDone(existing.id, document.body); };
     if (!isG) w.querySelector('[data-m=delete]').onclick = () => confirmBox('Delete this task for good?',
-      'Tip: ticking it as done keeps it in your history instead. Deleting removes it permanently.' + (kidsOf(existing.id).length ? ' Its smaller tasks are kept as separate tasks.' : ''), 'Delete',
-      () => { kidsOf(existing.id).forEach(k => { k.parentId = null; }); state.tasks = state.tasks.filter(x => x.id !== existing.id); save(); render(); });
+      'Tip: ticking it as done keeps it in your history instead. Deleting removes it permanently.', 'Delete',
+      () => { state.tasks = state.tasks.filter(x => x.id !== existing.id); save(); render(); });
   }
   f.onsubmit = e => {
     e.preventDefault();
     const v = {
       title: f.title.value.trim(), nodeId: f.nodeId.value || null, date: f.date.value || null,
       time: f.time.value || null, duration: +f.duration.value, priority: f.priority.value, notes: f.notes.value,
-      parentId: canNest ? f.parentId.value || null : null,
     };
     if (!isG && !v.title) return;
     if (!v.date) v.time = null;
-    // smaller tasks filed alongside their major task follow it to a new folder
+    // write only what was edited here, so another device's changes to the rest survive
     if (existing) {
       const own = isG ? ['nodeId', 'priority', 'notes'] : Object.keys(v);
       for (const k of Object.keys(v)) if (!own.includes(k) || (v[k] || null) === (opened[k] || null)) delete v[k];
     }
-    if (existing && 'nodeId' in v) kidsOf(existing.id).filter(k => k.nodeId === existing.nodeId).forEach(k => { k.nodeId = v.nodeId; });
     if (existing) Object.assign(existing, v);
     else state.tasks.push({ id: uid(), ...v, done: false, doneAt: null, createdAt: Date.now() });
     save(); closeModal(); render();
@@ -867,9 +827,8 @@ document.addEventListener('click', e => {
     case 'open': return openTask(id);
     case 'toggle': return toggleDone(id, el);
     case 'slot': return openTask(null, { date: el.dataset.date, time: slotTime(el, e.clientY) });
-    case 'today': return moveTask(id, today());
+    case 'today': return moveTask(id, { date: today() }, 'Today');
     case 'pool': ui.pool = !ui.pool; break;
-    case 'pool-sub': ui.poolAdd = id; ui.poolFocus = id; break;
     case 'link': return;                       // let the Join link open normally
     case 'gcal-connect': return gcalConnect();
     case 'gcal-sync': return gcalSync();
@@ -905,7 +864,16 @@ const clearDrop = () => {
   document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
   $('.drop-line')?.remove();
 };
-const endDrag = () => { dragId = null; clearDrop(); document.body.classList.remove('dragging'); };
+// holding a task over a closed folder opens it, so its sub-folders can be reached
+let hoverId = null, hoverTimer;
+function hoverFolder(id) {
+  if (id === hoverId) return;
+  clearTimeout(hoverTimer);
+  hoverId = id;
+  if (!id || !ui.collapsed[id] || !childrenOf(id).length) return;
+  hoverTimer = setTimeout(() => { ui.collapsed[id] = false; $('#tree').innerHTML = renderTree(null, 0); }, 600);
+}
+const endDrag = () => { dragId = null; hoverFolder(null); clearDrop(); document.body.classList.remove('dragging'); };
 
 document.addEventListener('dragstart', e => {
   const el = e.target.closest?.('[data-drag]');
@@ -921,6 +889,7 @@ document.addEventListener('dragover', e => {
   if (!dragId) return;
   clearDrop();
   const zone = e.target.closest?.('[data-drop]');
+  hoverFolder(zone?.classList.contains('tree-row') ? zone.dataset.node : null);
   if (!zone) return;
   e.preventDefault();
   zone.classList.add('drop');
@@ -938,10 +907,9 @@ document.addEventListener('drop', e => {
   const zone = dragId && e.target.closest?.('[data-drop]');
   if (!zone) return;
   e.preventDefault();
-  const id = dragId, kind = zone.dataset.drop, date = zone.dataset.date;
-  const time = kind === 'slot' ? slotTime(zone, e.clientY - dragDY) : kind === 'allday' ? null : undefined;
+  const id = dragId;
   endDrag();
-  moveTask(id, kind === 'pool' ? null : date, time);
+  dropOn(id, zone, e.clientY - dragDY);
 });
 document.addEventListener('dragend', () => { if (dragId) { endDrag(); render(); } });
 
@@ -952,8 +920,8 @@ document.addEventListener('input', e => {
 document.addEventListener('keydown', e => {
   if (e.target.matches('[data-pool-add]')) {
     const title = e.target.value.trim();
-    if (e.key === 'Enter' && !e.isComposing && title) addToPool(e.target.dataset.poolAdd, title);
-    if (e.key === 'Escape') { delete poolDraft[e.target.dataset.poolAdd]; ui.poolAdd = null; e.target.blur(); render(); }
+    if (e.key === 'Enter' && !e.isComposing && title) addToPool(title);
+    if (e.key === 'Escape') { delete poolDraft['']; e.target.blur(); render(); }
     return;
   }
   if (e.target.matches('[data-edit]')) {
