@@ -14,20 +14,22 @@
       <div class="side-label">Areas <button class="icon-btn" data-action="add-node" data-parent="" title="Add area">+</button></div>
       <div id="tree"></div>
       <div id="gcal"></div>
-      <div class="side-foot">
-        <button class="btn ghost sm" data-action="export">Export backup</button>
-        <button class="btn ghost sm" data-action="reset">Reset demo</button>
-      </div>
+      <div class="side-foot" id="foot"></div>
     </aside>
     <main>
       <header class="topbar" id="topbar"></header>
-      <section id="view"></section>
+      <div class="work">
+        <section id="view"></section>
+        <aside id="pool" aria-label="Task pool"></aside>
+      </div>
     </main>
   </div>
+  <div id="gate" class="gate" hidden></div>
   <div id="modal-root"></div>
   <div id="toast" class="toast"></div>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="config.js"></script>
+  <script src="cloud.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

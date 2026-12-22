@@ -69,7 +69,46 @@ main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
 .btn.danger:hover { background: #fdecec; }
 kbd { font-family: inherit; font-size: 11px; background: rgba(255,255,255,.18); border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
 
-#view { flex: 1; overflow: auto; padding: 26px 28px 90px; }
+/* ---------- Pool ---------- */
+.work { flex: 1; display: flex; min-height: 0; }
+#pool { width: 320px; flex: none; border-left: 1px solid var(--line); background: var(--side); overflow: auto; }
+#pool[hidden] { display: none; }
+.pool-in { min-height: 100%; padding: 20px 14px 60px; }
+.pool-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.pool-head h2 { font-size: 16px; margin: 0; }
+.pool-head .icon-btn { margin-left: auto; }
+.pool-add { width: 100%; font: inherit; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; outline: none; }
+.pool-add:focus { border-color: var(--accent); }
+.pool-group { margin-top: 18px; }
+.pool-group > .path { margin: 0 0 5px 2px; }
+.pi { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.pi:hover { box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.pi-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pi-title { font-weight: 600; }
+.pi-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+.pi.sub { padding: 6px 10px; }
+.pi.sub .pi-title { font-weight: 400; }
+.pi.sub .check { width: 17px; height: 17px; }
+.pi.done .pi-title { text-decoration: line-through; color: var(--faint); }
+.pi.done .check { background: var(--c); border-color: var(--c); }
+.pool-from { font-weight: 600; color: var(--muted); padding: 2px; }
+/* only for touch screens, where dragging does not work */
+.pi .to-today { flex: none; display: none; }
+@media (hover: none) { .pi .to-today { display: block; } }
+.pi-kids { display: flex; flex-direction: column; align-items: stretch; gap: 5px; margin: 5px 0 0 18px; }
+.pi-kids > .btn { align-self: flex-start; }
+.part-of { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.form-hint { font-size: 12px; color: var(--muted); margin: -4px 0 12px; }
+.btn.outline.on { background: #efefed; }
+
+/* ---------- Dragging ---------- */
+[draggable="true"] { cursor: grab; }
+.dragging .ev, .dragging .pill { pointer-events: none; }
+.tl-day.drop::after { content: ''; position: absolute; inset: -8px; border: 2px dashed var(--accent); border-radius: 12px; background: rgba(47,111,235,.05); pointer-events: none; }
+.wk-ad.drop, .wk-col.drop, .pool-in.drop { background-color: #eaf1ff; }
+.drop-line { position: absolute; left: 0; right: 0; border-top: 2px solid var(--accent); color: var(--accent); font-size: 11px; font-weight: 600; padding: 1px 5px; pointer-events: none; z-index: 5; }
+
+#view { flex: 1; min-width: 0; overflow: auto; padding: 26px 28px 90px; }
 
 /* ---------- Task card ---------- */
 .card { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: var(--radius); padding: 10px 14px; cursor: pointer; transition: box-shadow .15s, opacity .3s, transform .3s; }
@@ -117,8 +156,8 @@ kbd { font-family: inherit; font-size: 11px; background: rgba(255,255,255,.18); 
 /* ---------- Week ---------- */
 .wk-nav { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; }
 .wk-nav h2 { font-size: 16px; margin: 0 0 0 10px; }
-.week { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-width: 780px; }
-.wk-row { display: grid; grid-template-columns: 58px repeat(7, 1fr); }
+.week { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-width: 640px; }
+.wk-row { display: grid; grid-template-columns: 58px repeat(7, minmax(0, 1fr)); }
 .wk-dh { padding: 10px 6px; text-align: center; border-left: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .wk-dh b { display: block; font-size: 18px; color: var(--text); margin-top: 2px; width: 32px; height: 32px; line-height: 32px; margin-inline: auto; border-radius: 50%; }
 .wk-dh.today { color: var(--accent); }
@@ -175,6 +214,24 @@ kbd { font-family: inherit; font-size: 11px; background: rgba(255,255,255,.18); 
 .modal input:disabled, .modal select:disabled { background: #f6f6f4; color: var(--muted); }
 .title-input:disabled { background: none; color: var(--text); }
 
+/* ---------- Account ---------- */
+.acct { width: 100%; padding: 0 8px 4px; font-size: 12px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.acct b { display: block; color: var(--text); font-weight: 600; }
+.gate { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; padding: 20px; z-index: 40; }
+.gate[hidden] { display: none; }
+.gate-box { width: min(400px, 100%); }
+.gate-box h2 { font-size: 22px; margin: 16px 0 8px; }
+.gate-box p { color: var(--muted); line-height: 1.5; margin: 0 0 18px; }
+.gate-box .err { color: var(--late); }
+.gate-box .logo { display: block; width: 34px; height: 34px; border-radius: 10px; }
+.gate-actions { display: flex; flex-direction: column; gap: 8px; }
+.gate-actions .btn { padding: 11px 14px; }
+.gate-actions label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+.gate-actions input { font: inherit; font-size: 16px; color: var(--text); border: 1px solid #cfcfcb; border-radius: 8px; padding: 9px 11px; background: #fff; outline: none; }
+.gate-actions input:focus { border-color: var(--accent); }
+.gate-links { display: flex; justify-content: space-between; gap: 8px; }
+.gate-links .btn { padding: 6px 4px; font-size: 13px; font-weight: 500; }
+
 /* ---------- Modal & toast ---------- */
 .modal-wrap { position: fixed; inset: 0; background: rgba(15,15,15,.35); display: grid; place-items: start center; padding-top: 10vh; z-index: 50; }
 .modal { background: var(--panel); border-radius: 14px; width: min(560px, 92vw); padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
@@ -197,5 +254,7 @@ kbd { font-family: inherit; font-size: 11px; background: rgba(255,255,255,.18); 
 @media (max-width: 820px) {
   .app { grid-template-columns: 1fr; }
   .sidebar { display: none; }
+  .work { flex-direction: column; }
+  #pool { width: auto; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); }
   .field-grid { grid-template-columns: 1fr 1fr; }
 }
