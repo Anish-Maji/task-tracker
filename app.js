@@ -30,7 +30,6 @@ const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
 const today = () => ymd(new Date());
-const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DOW_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -85,17 +84,17 @@ function seed() {
   });
 
   const tasks = [
-    T('Hero header moodboard', hero, -3, '11:00', { done: true, doneAt: Date.now() }),
-    T('Get decal measurements from ops team', swapDecals, -1, '16:00', { priority: 'high' }),
-    T('Hero header — final visual + headline', hero, 0, '11:00', { priority: 'high', duration: 120 }),
+    T('Hero header moodboard', hero, -3, null, { done: true, doneAt: Date.now() }),
+    T('Get decal measurements from ops team', swapDecals, -1, null, { priority: 'high' }),
+    T('Hero header — final visual + headline', hero, 0, null, { priority: 'high' }),
     T('Review call with marketing (Google Meet)', hero, 0, '15:30', { duration: 30, notes: 'Walk through hero options A/B' }),
-    T('Festive post set — 3 frames', insta, 0, '18:00'),
-    T('Swap station decal — print-ready files', swapDecals, 1, '10:00', { priority: 'high', duration: 180 }),
-    T('Empty-state illustrations (x3)', illus, 1, '14:00', { duration: 120 }),
+    T('Festive post set — 3 frames', insta, 0, null),
+    T('Swap station decal — print-ready files', swapDecals, 1, null, { priority: 'high' }),
+    T('Empty-state illustrations (x3)', illus, 1, null),
     T('Scooter decal colour variants', scootDecals, 2, null),
-    T('Feature icons set', feat, 3, '12:00', { duration: 90 }),
+    T('Feature icons set', feat, 3, null),
     T('Onboarding screens illustrations', onb, 4, null),
-    T('LinkedIn carousel — product launch', li, 5, '11:30'),
+    T('LinkedIn carousel — product launch', li, 5, null),
     T('Update logo usage page', guide, null, null, { priority: 'low' }),
   ];
   // loose ideas waiting in the pool, not in any folder yet
@@ -183,7 +182,7 @@ function card(t, { showDate = false } = {}) {
 /* =========================================================
    Rendering
    ========================================================= */
-let dragId = null, dragDY = 0;
+let dragId = null;
 const poolDraft = {};          // half-typed pool entries survive a re-render
 function render() {
   if (dragId) return;          // never redraw under the user's cursor mid-drag; dragend redraws
@@ -287,14 +286,7 @@ function renderTimeline() {
     const late = past && items.some(x => !x.done);
     let list = '';
     if (!items.length) list = `<div class="empty-day">${ui.pool ? 'Free. Drag a task here from the pool.' : 'Nothing scheduled.'}</div>`;
-    else if (isToday) {
-      const now = nowHM(); let placed = false;
-      for (const x of items) {
-        if (!placed && (!x.time || x.time > now)) { list += `<div class="now-line">Now · ${fmtTime(now)}</div>`; placed = true; }
-        list += card(x);
-      }
-      if (!placed) list += `<div class="now-line">Now · ${fmtTime(now)}</div>`;
-    } else list = items.map(x => card(x)).join('');
+    else list = items.map(x => card(x)).join('');
 
     html += `<div class="tl-day ${isToday ? 'is-today' : ''} ${late ? 'is-late' : ''}" ${past ? '' : `data-drop="day" data-date="${k}"`}>
       <div class="tl-node"></div>
@@ -315,8 +307,7 @@ function renderTimeline() {
   return html + '</div>';
 }
 
-/* ----- Week: calendar grid like Google Calendar ----- */
-const H0 = 7, H1 = 23, PX = 52;
+/* ----- Week: one column per day. A time shows only on tasks that have one ----- */
 function mondayOf(s) { const d = parse(s); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return ymd(d); }
 
 function renderWeek() {
@@ -328,32 +319,8 @@ function renderWeek() {
   const range = `${parse(ws).getDate()} ${MON[parse(ws).getMonth()]} – ${end.getDate()} ${MON[end.getMonth()]} ${end.getFullYear()}`;
 
   const head = days.map(d => { const dt = parse(d); return `<div class="wk-dh ${d === t ? 'today' : ''}">${DOW[dt.getDay()]}<b>${dt.getDate()}</b></div>`; }).join('');
-  const allDay = days.map(d => `<div class="wk-ad" data-action="new" data-drop="allday" data-date="${d}">${ts.filter(x => x.date === d && !x.time).sort(cmp).map(x =>
-    `<div class="pill ${x.done ? 'done' : ''}" style="--c:${rootColor(x.nodeId)}" data-action="open" data-id="${x.id}" ${dragAttr(x)} title="${esc(pathText(x.nodeId))}">${esc(x.title)}</div>`).join('')}</div>`).join('');
-  const hours = [...Array(H1 - H0)].map((_, i) => `<div class="h"><span>${fmtTime(pad(H0 + i) + ':00')}</span></div>`).join('');
-
-  const cols = days.map(d => {
-    const evs = ts.filter(x => x.date === d && x.time).sort(cmp);
-    // simple lane layout for overlapping events
-    const lanes = [];
-    const placed = evs.map(x => {
-      const [h, m] = x.time.split(':').map(Number);
-      const start = Math.max(0, (h - H0) * 60 + m), stop = start + Math.max(20, x.duration || 60);
-      let lane = lanes.findIndex(e => e <= start);
-      if (lane === -1) { lane = lanes.length; lanes.push(stop); } else lanes[lane] = stop;
-      return { x, start, stop, lane };
-    });
-    const n = Math.max(1, lanes.length);
-    const evHTML = placed.map(({ x, start, stop, lane }) => {
-      const top = start / 60 * PX, height = Math.max(24, (stop - start) / 60 * PX - 2);
-      const last = pathOf(x.nodeId).slice(-1)[0];
-      return `<div class="ev ${x.done ? 'done' : ''}" style="--c:${rootColor(x.nodeId)};top:${top}px;height:${height}px;left:calc(${lane / n * 100}% + 3px);width:calc(${100 / n}% - 6px)" data-action="open" data-id="${x.id}" ${dragAttr(x)} title="${esc(x.title)} — ${esc(pathText(x.nodeId))}">
-        <b>${esc(x.title)}</b><small>${fmtTime(x.time)}${last ? ' · ' + esc(last.name) : ''}</small></div>`;
-    }).join('');
-    let now = '';
-    if (d === t) { const dt = new Date(); const mins = (dt.getHours() - H0) * 60 + dt.getMinutes(); if (mins >= 0 && mins <= (H1 - H0) * 60) now = `<div class="wk-now" style="top:${mins / 60 * PX}px"></div>`; }
-    return `<div class="wk-col ${d === t ? 'today' : ''}" data-action="slot" data-drop="slot" data-date="${d}" style="height:${(H1 - H0) * PX}px">${evHTML}${now}</div>`;
-  }).join('');
+  const cols = days.map(d => `<div class="wk-col ${d === t ? 'today' : ''}" data-action="new" data-drop="day" data-date="${d}">${ts.filter(x => x.date === d).sort(cmp).map(x =>
+    `<div class="pill ${x.done ? 'done' : ''}" style="--c:${rootColor(x.nodeId)}" data-action="open" data-id="${x.id}" ${dragAttr(x)} title="${esc(pathText(x.nodeId))}">${x.time ? `<small>${fmtTime(x.time)}</small>` : ''}${esc(x.title)}</div>`).join('')}</div>`).join('');
 
   return `<div class="wk-nav">
       <button class="btn ghost sm" data-action="wk-prev">◀</button>
@@ -362,9 +329,8 @@ function renderWeek() {
       <h2>${range}</h2>
     </div>
     <div class="week">
-      <div class="wk-row"><div></div>${head}</div>
-      <div class="wk-row"><div class="gutter wk-ad-label">All day</div>${allDay}</div>
-      <div class="wk-row"><div class="gutter wk-hours">${hours}</div>${cols}</div>
+      <div class="wk-row">${head}</div>
+      <div class="wk-row">${cols}</div>
     </div>`;
 }
 
@@ -659,13 +625,11 @@ function moveTask(id, change, where) {
   toast(`“${t.title}” moved to ${where}`, () => { Object.assign(t, before); save(); render(); });
 }
 
-function dropOn(id, zone, y) {
+function dropOn(id, zone) {
   const { drop, date, node } = zone.dataset;
   if (drop === 'pool') return moveTask(id, { date: null, time: null, nodeId: null }, 'the pool');
   if (drop === 'node') return moveTask(id, { nodeId: node }, pathText(node));
-  if (drop === 'day') return moveTask(id, { date }, dayText(date));        // keeps its time, if it has one
-  const time = drop === 'slot' ? slotTime(zone, y) : null;
-  moveTask(id, { date, time }, dayText(date) + (time ? ', ' + fmtTime(time) : ''));
+  moveTask(id, { date }, dayText(date));        // keeps its time, if it has one
 }
 
 function addToPool(title) {
@@ -676,12 +640,6 @@ function addToPool(title) {
   delete poolDraft[''];
   ui.poolFocus = '';           // stay in the box so several can be typed in a row
   save(); render();
-}
-
-function slotTime(col, y) {
-  const half = Math.floor((y - col.getBoundingClientRect().top) / PX * 2);
-  const mins = H0 * 60 + Math.min((H1 - H0) * 2 - 1, Math.max(0, half)) * 30;
-  return `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`;
 }
 
 function commitEdit(value) {
@@ -736,16 +694,13 @@ function openTask(id, preset = {}) {
   const existing = id && state.tasks.find(x => x.id === id);
   const t = existing || {
     title: '', nodeId: preset.nodeId !== undefined ? preset.nodeId : ui.filter,
-    date: preset.date !== undefined ? preset.date : today(), time: preset.time || '',
+    date: preset.date !== undefined ? preset.date : today(), time: null,
     duration: 60, priority: 'med', notes: '',
   };
   const opts = ['<option value="">No folder</option>']
     .concat(flatNodes().map(n => `<option value="${n.id}" ${n.id === t.nodeId ? 'selected' : ''}>${esc(pathText(n.id))}</option>`)).join('');
-  const durs = [15, 30, 45, 60, 90, 120, 180, 240, 480];
-  const durLabel = m => m < 60 ? `${m} min` : `${m / 60} hr${m > 60 ? 's' : ''}`;
   const isG = existing?.source === 'gcal';
   const lock = isG ? 'disabled' : '';
-  if (isG && !durs.includes(t.duration)) durs.push(t.duration);
   const w = modal(`<form class="task-form">
     <input class="title-input" name="title" placeholder="What needs to be done?" value="${esc(t.title)}" required autocomplete="off" ${lock}>
     ${isG ? `<div class="gcal-note">Synced from Google Calendar. Change the title or time there and it updates here.
@@ -753,14 +708,15 @@ function openTask(id, preset = {}) {
       ${t.gcalLink ? `<a href="${esc(t.gcalLink)}" target="_blank" rel="noopener">Open in Calendar ↗</a>` : ''}</div>` : ''}
     <div class="field-grid">
       <label class="wide">Where it lives<select name="nodeId">${opts}</select></label>
-      <label>Date<input type="date" name="date" value="${t.date || ''}" ${lock}></label>
-      <label>Time<input type="time" name="time" value="${t.time || ''}" ${lock}></label>
-      <label>Duration<select name="duration" ${lock}>${durs.map(d => `<option value="${d}" ${d === (t.duration || 60) ? 'selected' : ''}>${durLabel(d)}</option>`).join('')}</select></label>
+      <div class="date-row"><label>Date<input type="date" name="date" value="${t.date || ''}" ${lock}></label>
+        ${isG ? '' : `<button type="button" class="clock-btn" data-m="clock" title="Add a time" aria-label="Add a time" aria-expanded="${!!t.time}" ${t.time ? 'hidden' : ''}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>`}</div>
+      <div class="date-row" data-time ${t.time ? '' : 'hidden'}><label>Time<input type="time" name="time" value="${t.time || ''}" ${lock}></label>
+        ${isG ? '' : '<button type="button" class="clock-btn" data-m="no-time" title="Remove the time" aria-label="Remove the time">×</button>'}</div>
       <label>Priority<select name="priority">${[['high', 'High'], ['med', 'Normal'], ['low', 'Low']].map(([v, l]) => `<option value="${v}" ${v === t.priority ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
     ${isG ? '' : '<div class="form-hint">With no folder and no date, a task sits in the pool.</div>'}
     <label>Notes / links<textarea name="notes" rows="3" placeholder="Brief, Figma link, meeting link…">${esc(t.notes)}</textarea></label>
-    ${existing?.done ? `<div class="done-note">✓ Completed ${new Date(existing.doneAt).toLocaleString()} — hidden from views unless “Show completed” is on.</div>` : ''}
+    ${existing?.done ? `<div class="done-note">✓ Completed ${new Date(existing.doneAt).toLocaleDateString()} — hidden from views unless “Show completed” is on.</div>` : ''}
     <div class="modal-actions">
       ${existing && !isG ? '<button type="button" class="btn danger" data-m="delete">Delete</button>' : ''}
       ${existing ? `<button type="button" class="btn ghost" data-m="toggle">${existing.done ? 'Mark not done' : 'Mark done'}</button>` : ''}
@@ -773,6 +729,13 @@ function openTask(id, preset = {}) {
   f.title.focus();
   const opened = { ...t };       // to tell apart what was edited here from what another device changed meanwhile
   w.querySelector('[data-m=cancel]').onclick = closeModal;
+  if (!isG) {
+    const clock = w.querySelector('[data-m=clock]'), row = w.querySelector('[data-time]');
+    const showTime = on => { row.hidden = !on; clock.hidden = on; };
+    clock.onclick = () => { showTime(true); f.time.focus(); };
+    w.querySelector('[data-m=no-time]').onclick = () => { f.time.value = ''; showTime(false); clock.focus(); };
+    f.time.oninput = () => { if (f.time.value && !f.date.value) f.date.value = today(); };   // a time needs a day
+  }
   if (existing) {
     w.querySelector('[data-m=toggle]').onclick = () => { closeModal(); toggleDone(existing.id, document.body); };
     if (!isG) w.querySelector('[data-m=delete]').onclick = () => confirmBox('Delete this task for good?',
@@ -783,7 +746,7 @@ function openTask(id, preset = {}) {
     e.preventDefault();
     const v = {
       title: f.title.value.trim(), nodeId: f.nodeId.value || null, date: f.date.value || null,
-      time: f.time.value || null, duration: +f.duration.value, priority: f.priority.value, notes: f.notes.value,
+      time: f.time.value || null, priority: f.priority.value, notes: f.notes.value,
     };
     if (!isG && !v.title) return;
     if (!v.date) v.time = null;
@@ -793,7 +756,7 @@ function openTask(id, preset = {}) {
       for (const k of Object.keys(v)) if (!own.includes(k) || (v[k] || null) === (opened[k] || null)) delete v[k];
     }
     if (existing) Object.assign(existing, v);
-    else state.tasks.push({ id: uid(), ...v, done: false, doneAt: null, createdAt: Date.now() });
+    else state.tasks.push({ id: uid(), ...v, duration: 60, done: false, doneAt: null, createdAt: Date.now() });
     save(); closeModal(); render();
   };
 }
@@ -826,7 +789,6 @@ document.addEventListener('click', e => {
     case 'new': return openTask(null, { date: el.dataset.date, nodeId: el.dataset.node });
     case 'open': return openTask(id);
     case 'toggle': return toggleDone(id, el);
-    case 'slot': return openTask(null, { date: el.dataset.date, time: slotTime(el, e.clientY) });
     case 'today': return moveTask(id, { date: today() }, 'Today');
     case 'pool': ui.pool = !ui.pool; break;
     case 'link': return;                       // let the Join link open normally
@@ -860,10 +822,7 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- drag and drop ---------- */
-const clearDrop = () => {
-  document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
-  $('.drop-line')?.remove();
-};
+const clearDrop = () => document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
 // holding a task over a closed folder opens it, so its sub-folders can be reached
 let hoverId = null, hoverTimer;
 function hoverFolder(id) {
@@ -879,8 +838,6 @@ document.addEventListener('dragstart', e => {
   const el = e.target.closest?.('[data-drag]');
   if (!el) return;
   dragId = el.dataset.drag;
-  // moving a calendar block: measure from its top edge, not from where it was grabbed
-  dragDY = el.classList.contains('ev') ? e.clientY - el.getBoundingClientRect().top - PX / 4 : 0;   // the quarter hour makes it snap to the nearest slot
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', taskById(dragId)?.title || '');
   document.body.classList.add('dragging');
@@ -893,15 +850,6 @@ document.addEventListener('dragover', e => {
   if (!zone) return;
   e.preventDefault();
   zone.classList.add('drop');
-  if (zone.dataset.drop === 'slot') {
-    const time = slotTime(zone, e.clientY - dragDY);
-    const [h, m] = time.split(':').map(Number);
-    const line = document.createElement('div');
-    line.className = 'drop-line';
-    line.style.top = `${((h - H0) * 60 + m) / 60 * PX}px`;
-    line.textContent = fmtTime(time);
-    zone.appendChild(line);
-  }
 });
 document.addEventListener('drop', e => {
   const zone = dragId && e.target.closest?.('[data-drop]');
@@ -909,7 +857,7 @@ document.addEventListener('drop', e => {
   e.preventDefault();
   const id = dragId;
   endDrag();
-  dropOn(id, zone, e.clientY - dragDY);
+  dropOn(id, zone);
 });
 document.addEventListener('dragend', () => { if (dragId) { endDrag(); render(); } });
 
@@ -935,7 +883,7 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('focusout', e => { if (e.target.matches('[data-edit]')) commitEdit(e.target.value); });
 
-// keep "Now" markers fresh, and re-pull Google Calendar every few minutes
+// roll over to the new day at midnight, and re-pull Google Calendar every few minutes
 const due = () => gcalLive() && Date.now() - (state.gcal?.lastSync || 0) > SYNC_EVERY;
 setInterval(() => {
   if (due()) return gcalSync();
